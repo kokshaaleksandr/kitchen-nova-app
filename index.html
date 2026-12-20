@@ -1795,7 +1795,7 @@
 
 
     
-            <!-- =======================================================================
+                   <!-- =======================================================================
          [HTML-07] ВКЛАДКА «НАСТРОЙКИ» (ЛЮДИ, РОТАЦИЯ, ПРИНТЕР, БАЗА) И НАВИГАЦИЯ
          ======================================================================= -->
     <div id="tabSettings" class="hidden">
@@ -1972,6 +1972,17 @@
         <span class="settings-row-chev">›</span>
       </button>
 
+      <button class="settings-row-btn" type="button" onclick="openBatteryModal()">
+        <div class="settings-row-left">
+          <div class="settings-row-ico">🔋</div>
+          <div>
+            <div class="settings-row-title">Статистика АКБ принтера</div>
+            <div class="settings-row-sub" id="settingsBatterySub">История зарядок и на сколько хватает 1%</div>
+          </div>
+        </div>
+        <span class="settings-row-chev">›</span>
+      </button>
+
       <button class="settings-row-btn" type="button" onclick="openStatusModal()">
         <div class="settings-row-left">
           <div class="settings-row-ico">📡</div>
@@ -2042,8 +2053,8 @@
 
 
 
-    <!-- =========================================================================
-       [HTML-08] БАННЕР КОНЦА БУМАГИ + ДИАГНОСТИКА СВЯЗИ + УЧЁТ РУЛОНОВ 25×15
+       <!-- =========================================================================
+       [HTML-08] БАННЕР КОНЦА БУМАГИ + ДИАГНОСТИКА + РУЛОНЫ 25×15 + АКБ Y50
        ========================================================================= -->
   <div class="paper-alert-banner hidden" id="paperAlertBanner"></div>
 
@@ -2091,7 +2102,7 @@
           <span class="diag-pill" id="diagBlePill"><span class="dot muted"></span><span>...</span></span>
         </div>
 
-        <div class="diag-row">
+        <div class="diag-row" id="diagBatRow">
           <div class="diag-left">
             <div class="diag-ico">🔋</div>
             <div>
@@ -2158,6 +2169,29 @@
     </div>
   </div>
 
+  <div class="sheet-overlay top-layer" id="batteryModal">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div>
+          <h2 class="sheet-title">🔋 Статистика АКБ Y50</h2>
+          <div class="sheet-sub" id="batteryModalSub">История зарядок и расход батареи за 14 дней</div>
+        </div>
+        <button class="sheet-close" id="closeBatteryModal" type="button" aria-label="Закрыть">✕</button>
+      </div>
+
+      <div id="batKpiContainer" class="roll-kpi-grid"></div>
+      <div id="batLevelBox"></div>
+      <div id="batVerdict" class="diag-verdict">Загрузка статистики АКБ...</div>
+
+      <div class="diag-actions" style="margin-top:2px;">
+        <button class="btn-sec" id="batRefreshBtn" type="button">🔄 Обновить</button>
+        <button class="btn-ghost-danger" id="batResetBtn" type="button" style="flex:0 0 auto;">Сбросить</button>
+      </div>
+
+      <div style="font-size:12px; font-weight:800; color:var(--muted); margin-top:4px;">История зарядок</div>
+      <div id="batChargesList" class="roll-list"></div>
+    </div>
+  </div>
 
 
 
@@ -2237,6 +2271,17 @@
   </div>
 
 
+
+
+
+
+
+
+
+
+
+
+  
     <!-- =========================================================================
        [HTML-10] МОДАЛЬНОЕ ОКНО: РЕДАКТИРОВАНИЕ НАКЛЕЙКИ (АДМИН)
        ========================================================================= -->
@@ -4564,14 +4609,34 @@
 
     
 
-        /* =========================================================================
-       [JS-07] ДИАГНОСТИКА СВЯЗИ, БАННЕР КОНЦА БУМАГИ И УЧЁТ РУЛОНОВ 25×15
+                /* =========================================================================
+       [JS-07] ДИАГНОСТИКА СВЯЗИ, БАННЕР БУМАГИ, РУЛОНЫ 25×15 И СТАТИСТИКА АКБ
        ========================================================================= */
+    let batteryData = null;
+    let isBatteryModalOpen = false;
+
     function fmtCountdownMMSS(totalSec) {
       const s = Math.max(0, Math.round(Number(totalSec) || 0));
       const mm = Math.floor(s / 60);
       const ss = s % 60;
       return `${mm}:${String(ss).padStart(2, "0")}`;
+    }
+
+    function fmtDurationMin(totalMin) {
+      if (totalMin === null || totalMin === undefined || !Number.isFinite(Number(totalMin))) return "—";
+      const m = Math.round(Number(totalMin));
+      if (m < 1) return "< 1 мин";
+      if (m < 60) return `${m} мин`;
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      return rem > 0 ? `${h} ч ${rem} мин` : `${h} ч`;
+    }
+
+    function fmtMinPerPct(val) {
+      if (val === null || val === undefined || !Number.isFinite(Number(val))) return "—";
+      const num = Number(val);
+      if (num >= 60) return fmtDurationMin(num);
+      return `${num.toFixed(1).replace(/\.0$/, "")} мин`;
     }
 
     function setDiagPill(el, cls, dotCls, label) {
@@ -4693,15 +4758,28 @@
 
     function ensureAdminRollsShortcut() {
       const rollsSub = document.getElementById("settingsRollsSub");
+      const batSub = document.getElementById("settingsBatterySub");
       const printerSub = document.getElementById("settingsPrinterSub");
       if (!rollsSub || !printerSub) return;
 
-      const ar = lastStatusState.activeRollSummary;
+      const s = lastStatusState;
+      const ar = s.activeRollSummary;
       rollsSub.textContent = ar
         ? `Текущий рулон: ${ar.printedCount} / ${ar.expectedCount} шт • норма 800`
         : "Норма 800 шт • проверка недомота и история";
 
-      const s = lastStatusState;
+      if (batSub) {
+        const liveBat = (s.bleConnected && s.printerBattery !== null) ? s.printerBattery : batteryData?.currentBat;
+        const rateTxt = batteryData?.minPerPct ? ` • 1% ≈ ${fmtMinPerPct(batteryData.minPerPct)}` : "";
+        const lastCh = batteryData?.lastCharge;
+        if (liveBat !== null && liveBat !== undefined) {
+          const chTxt = lastCh ? ` • заряд до ${lastCh.endBat}% (${fmtDate(new Date(lastCh.endedAt))})` : "";
+          batSub.textContent = `Сейчас ${liveBat}%${rateTxt}${chTxt}`;
+        } else {
+          batSub.textContent = "История зарядок и на сколько хватает 1%";
+        }
+      }
+
       if (!s.serverOk) {
         printerSub.textContent = "Нет связи с сервером";
       } else if (!s.espOnline) {
@@ -4930,6 +5008,199 @@
       }
     };
 
+    // --- Статистика АКБ принтера Y50 ---
+
+    function renderBatteryModal() {
+      const kpiBox = document.getElementById("batKpiContainer");
+      const lvlBox = document.getElementById("batLevelBox");
+      const verdictEl = document.getElementById("batVerdict");
+      const listEl = document.getElementById("batChargesList");
+      const subEl = document.getElementById("batteryModalSub");
+
+      if (!batteryData) {
+        kpiBox.innerHTML = "";
+        lvlBox.innerHTML = "";
+        verdictEl.className = "diag-verdict";
+        verdictEl.textContent = "Загрузка статистики АКБ...";
+        listEl.innerHTML = "";
+        return;
+      }
+
+      const s = lastStatusState;
+      const liveBat = (s.bleConnected && s.printerBattery !== null) ? Number(s.printerBattery) : null;
+      const curBat = liveBat !== null ? liveBat : batteryData.currentBat;
+      const minPerPct = (batteryData.minPerPct !== null && batteryData.minPerPct !== undefined)
+        ? Number(batteryData.minPerPct)
+        : null;
+      const estRemainMin = (curBat !== null && minPerPct !== null)
+        ? Math.round(curBat * minPerPct)
+        : batteryData.estRemainMin;
+      const lastCh = batteryData.lastCharge || null;
+      const charges = Array.isArray(batteryData.charges) ? batteryData.charges : [];
+      const dropSample = Number(batteryData.dropPctSample || 0);
+      const samplesCount = Number(batteryData.samplesCount || 0);
+
+      subEl.textContent = `Точек телеметрии за 14 дн: ${samplesCount} • зарядок: ${charges.length}`;
+
+      const batColor = curBat === null
+        ? "var(--muted)"
+        : (curBat < 20 ? "var(--danger)" : (curBat < 40 ? "var(--warn)" : "var(--accent)"));
+
+      const curValTxt = curBat !== null ? `${curBat}%` : "—";
+      const curSubTxt = liveBat !== null ? "принтер онлайн (Y50)" : (curBat !== null ? "последний замер" : "нет данных от Y50");
+
+      const rateValTxt = minPerPct !== null ? fmtMinPerPct(minPerPct) : "Сбор...";
+      const rateSubTxt = minPerPct !== null
+        ? `по расходу ${dropSample}% за 14 дн`
+        : `замерено: ${dropSample}% (нужно ≥ 2%)`;
+
+      const remValTxt = estRemainMin !== null ? `~${fmtDurationMin(estRemainMin)}` : "—";
+      const remSubTxt = minPerPct !== null
+        ? `100% ≈ ${fmtDurationMin(Math.round(minPerPct * 100))}`
+        : "появится после сбора";
+
+      const chValTxt = lastCh ? `${lastCh.isActive ? "⚡ " : ""}${lastCh.endBat}%` : "—";
+      const chSubTxt = lastCh
+        ? `${fmtDate(new Date(lastCh.endedAt))} • с ${lastCh.startBat}%`
+        : "ещё не зафиксирована";
+
+      kpiBox.innerHTML = `
+        <div class="roll-kpi">
+          <div class="roll-kpi-lbl">Текущий заряд</div>
+          <div class="roll-kpi-val" style="color:${batColor};">${esc(curValTxt)}</div>
+          <div class="roll-kpi-sub">${esc(curSubTxt)}</div>
+        </div>
+        <div class="roll-kpi">
+          <div class="roll-kpi-lbl">Хватает 1% заряда</div>
+          <div class="roll-kpi-val" style="color:${minPerPct !== null ? "var(--accent)" : "var(--muted)"};">${esc(rateValTxt)}</div>
+          <div class="roll-kpi-sub">${esc(rateSubTxt)}</div>
+        </div>
+        <div class="roll-kpi">
+          <div class="roll-kpi-lbl">Осталось работы</div>
+          <div class="roll-kpi-val">${esc(remValTxt)}</div>
+          <div class="roll-kpi-sub">${esc(remSubTxt)}</div>
+        </div>
+        <div class="roll-kpi">
+          <div class="roll-kpi-lbl">Последняя зарядка</div>
+          <div class="roll-kpi-val" style="color:${lastCh?.isActive ? "#5ac8fa" : "var(--text)"};">${esc(chValTxt)}</div>
+          <div class="roll-kpi-sub">${esc(chSubTxt)}</div>
+        </div>
+      `;
+
+      if (curBat !== null) {
+        const fillPct = Math.min(100, Math.max(2, curBat));
+        const fillCls = curBat < 40 && curBat >= 20 ? "warn" : "";
+        const fillStyle = curBat < 20 ? `width:${fillPct}%; background:var(--danger);` : `width:${fillPct}%;`;
+        const stickersNote = lastCh
+          ? `После зарядки напечатано: <b>${batteryData.stickersSinceLastCharge || 0} шт</b>`
+          : "Счётчик печати после зарядки запустится после первой зарядки";
+        lvlBox.innerHTML = `
+          <div class="roll-row">
+            <div class="roll-row-top">
+              <div style="font-size:13px; font-weight:800;">${lastCh?.isActive ? "⚡ Идёт зарядка Y50" : "🔋 Уровень заряда Y50"}</div>
+              <div style="font-size:13px; font-weight:900; color:${batColor};">${curBat}%</div>
+            </div>
+            <div class="roll-prog-track"><div class="roll-prog-fill ${fillCls}" style="${fillStyle}"></div></div>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">${stickersNote}</div>
+          </div>`;
+      } else {
+        lvlBox.innerHTML = "";
+      }
+
+      if (lastCh?.isActive) {
+        verdictEl.className = "diag-verdict";
+        verdictEl.textContent = `⚡ Сейчас идёт зарядка Y50 (${lastCh.startBat}% → ${lastCh.endBat}%). После снятия с кабеля сессия сохранится в историю.`;
+      } else if (curBat !== null && curBat < 20) {
+        verdictEl.className = "diag-verdict err";
+        const tail = estRemainMin !== null ? ` Примерно осталось ${fmtDurationMin(estRemainMin)}.` : "";
+        verdictEl.textContent = `🪫 Низкий заряд принтера (${curBat}%). Поставьте Y50 на зарядку.${tail}`;
+      } else if (minPerPct === null) {
+        verdictEl.className = "diag-verdict warn";
+        verdictEl.textContent = `⏳ Статистика расхода ещё собирается. Как только заряд снизится минимум на 2%, появится расчёт времени на 1% и прогноз автономности.`;
+      } else {
+        verdictEl.className = "diag-verdict";
+        verdictEl.textContent = `✅ В среднем 1% заряда хватает примерно на ${fmtMinPerPct(minPerPct)}. Полного заряда (100%) ориентировочно хватает на ${fmtDurationMin(Math.round(minPerPct * 100))}.`;
+      }
+
+      listEl.innerHTML = "";
+      if (!charges.length) {
+        listEl.innerHTML = `<div style="color:var(--muted); font-size:13px; text-align:center; padding:12px;">Зарядок пока не зафиксировано — первая появится автоматически при росте заряда на +2% и выше.</div>`;
+        return;
+      }
+
+      charges.forEach(c => {
+        const row = document.createElement("div");
+        row.className = "roll-row";
+        const badgeCls = c.isActive ? "blue" : (c.endBat >= 90 ? "ok" : (c.endBat >= 60 ? "warn" : "muted"));
+        const badgeTxt = c.isActive ? "⚡ Заряжается" : `+${c.gainedPct}%`;
+        const durMin = Math.max(1, Math.round((c.endedAt - c.startedAt) / 60000));
+        row.innerHTML = `
+          <div class="roll-row-top">
+            <div style="min-width:0;">
+              <div style="font-size:14px; font-weight:800; color:var(--text);">До <b>${c.endBat}%</b> <span style="color:var(--muted); font-weight:600;">(с ${c.startBat}%)</span></div>
+              <div style="font-size:11px; color:var(--muted); margin-top:2px;">${esc(fmtDate(new Date(c.startedAt)))} → ${esc(fmtTime(new Date(c.endedAt)))} (${esc(fmtDurationMin(durMin))})</div>
+            </div>
+            <span class="rec-badge ${badgeCls}">${esc(badgeTxt)}</span>
+          </div>
+        `;
+        listEl.appendChild(row);
+      });
+    }
+
+    async function loadBatteryStats() {
+      if (currentUser?.role !== "admin") return;
+      try {
+        batteryData = await api("/api/battery/stats", {}, 10000);
+        renderBatteryModal();
+        ensureAdminRollsShortcut();
+      } catch (e) {
+        document.getElementById("batVerdict").className = "diag-verdict err";
+        document.getElementById("batVerdict").textContent = `Ошибка загрузки: ${e?.message || e}`;
+      }
+    }
+
+    window.openBatteryModal = () => {
+      if (currentUser?.role !== "admin") return;
+      isBatteryModalOpen = true;
+      renderBatteryModal();
+      document.getElementById("batteryModal").classList.add("show");
+      loadBatteryStats();
+    };
+
+    function closeBatteryModal() {
+      isBatteryModalOpen = false;
+      document.getElementById("batteryModal").classList.remove("show");
+    }
+
+    document.getElementById("closeBatteryModal").onclick = closeBatteryModal;
+    document.getElementById("batteryModal").addEventListener("click", (e) => {
+      if (e.target.id === "batteryModal") closeBatteryModal();
+    });
+    document.getElementById("diagBatRow").onclick = () => {
+      if (currentUser?.role === "admin") openBatteryModal();
+    };
+    document.getElementById("batRefreshBtn").onclick = async () => {
+      const btn = document.getElementById("batRefreshBtn");
+      btn.disabled = true;
+      btn.textContent = "⏳ Обновление...";
+      try {
+        await loadBatteryStats();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔄 Обновить";
+      }
+    };
+    document.getElementById("batResetBtn").onclick = async () => {
+      if (!confirm("Сбросить всю историю зарядок и замеров АКБ? Сбор данных начнётся заново.")) return;
+      try {
+        batteryData = await api("/api/battery/stats", { method: "DELETE" });
+        renderBatteryModal();
+        ensureAdminRollsShortcut();
+      } catch (e) {
+        alert(`Ошибка сброса: ${e?.message || e}`);
+      }
+    };
+
     function renderStatusModal() {
       const s = lastStatusState;
       const updEl = document.getElementById("diagUpdatedAt");
@@ -4943,6 +5214,7 @@
       const espSub = document.getElementById("diagEspSub");
       const blePill = document.getElementById("diagBlePill");
       const bleSub = document.getElementById("diagBleSub");
+      const batRow = document.getElementById("diagBatRow");
       const batPill = document.getElementById("diagBatPill");
       const batSub = document.getElementById("diagBatSub");
       const qPill = document.getElementById("diagQueuePill");
@@ -4954,6 +5226,7 @@
       const clearBtn = document.getElementById("diagClearQueueBtn");
 
       const isAdmin = currentUser?.role === "admin";
+      if (batRow) batRow.style.cursor = isAdmin ? "pointer" : "default";
       rollsRow.classList.toggle("hidden", !isAdmin);
       if (isAdmin) {
         const ar = s.activeRollSummary;
@@ -5037,8 +5310,8 @@
       }
 
       if (!s.espOnline || !s.bleConnected) {
-        setDiagPill(batPill, "", "muted", "—");
-        batSub.textContent = "Доступно при подключённом принтере Y50";
+        setDiagPill(batPill, "", "muted", isAdmin ? "Статистика ›" : "—");
+        batSub.textContent = isAdmin ? "Нажмите для истории зарядок и расхода" : "Доступно при подключённом принтере Y50";
       } else if (bat === null) {
         if (lowVoltBit) {
           setDiagPill(batPill, "err", "", "Низкий");
@@ -5048,14 +5321,14 @@
           batSub.textContent = "Ждём данные о заряде от платы ESP32";
         }
       } else if (isLowBat) {
-        setDiagPill(batPill, "err", "", `${bat}%`);
-        batSub.textContent = "Меньше 20% — срочно поставьте Y50 на зарядку";
+        setDiagPill(batPill, "err", "", `${bat}%${isAdmin ? " ›" : ""}`);
+        batSub.textContent = isAdmin ? "Меньше 20% — зарядите Y50 • нажмите для статистики" : "Меньше 20% — срочно поставьте Y50 на зарядку";
       } else if (bat < 40) {
-        setDiagPill(batPill, "warn", "warn", `${bat}%`);
-        batSub.textContent = "Средний заряд (уведомление в чат придёт ниже 20%)";
+        setDiagPill(batPill, "warn", "warn", `${bat}%${isAdmin ? " ›" : ""}`);
+        batSub.textContent = isAdmin ? "Средний заряд • нажмите для статистики" : "Средний заряд (уведомление в чат придёт ниже 20%)";
       } else {
-        setDiagPill(batPill, "ok", "ok", `${bat}%`);
-        batSub.textContent = "Заряд в норме (алерт в чат при < 20%, 09:00–22:00)";
+        setDiagPill(batPill, "ok", "ok", `${bat}%${isAdmin ? " ›" : ""}`);
+        batSub.textContent = isAdmin ? "Заряд в норме • нажмите для статистики" : "Заряд в норме (алерт в чат при < 20%, 09:00–22:00)";
       }
 
       qPill.className = "diag-pill" + (s.queueLength > 0 ? " warn" : " ok");
@@ -5131,7 +5404,6 @@
         alert(`Ошибка очистки: ${e?.message || e}`);
       }
     };
-
 
 
 
