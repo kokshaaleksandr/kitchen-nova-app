@@ -1795,37 +1795,238 @@
 
 
     
-         <!-- =========================================================================
-       [HTML-01] ЭКРАН АВТОРИЗАЦИИ (PIN)
-       ========================================================================= -->
-  <div id="authScreen" class="auth-screen">
-    <div class="auth-box">
-      <div style="font-size:36px; margin-bottom:8px;">🔐</div>
-      <h1 class="auth-title">Кухня Нова</h1>
-      <p id="authGreeting" class="auth-sub">Введите 4-значный пароль</p>
-      <div class="pin-dots" id="pinDots">
-        <span class="pin-dot"></span>
-        <span class="pin-dot"></span>
-        <span class="pin-dot"></span>
-        <span class="pin-dot"></span>
+            <!-- =======================================================================
+         [HTML-07] ВКЛАДКА «НАСТРОЙКИ» (ЛЮДИ, РОТАЦИЯ, ПРИНТЕР, БАЗА) И НАВИГАЦИЯ
+         ======================================================================= -->
+    <div id="tabSettings" class="hidden">
+      <div class="rec-head" style="margin-bottom:6px;">
+        <h3 style="margin:0">⚙️ Настройки</h3>
       </div>
-      <div id="authError" class="pin-err"></div>
-      <div class="numpad" id="numpad">
-        <button class="num-key" data-k="1">1</button>
-        <button class="num-key" data-k="2">2</button>
-        <button class="num-key" data-k="3">3</button>
-        <button class="num-key" data-k="4">4</button>
-        <button class="num-key" data-k="5">5</button>
-        <button class="num-key" data-k="6">6</button>
-        <button class="num-key" data-k="7">7</button>
-        <button class="num-key" data-k="8">8</button>
-        <button class="num-key" data-k="9">9</button>
-        <button class="num-key fn" data-k="clear">Сброс</button>
-        <button class="num-key" data-k="0">0</button>
-        <button class="num-key fn" data-k="back">⌫</button>
-      </div>
+
+      <div class="settings-sec-title">Персонал и доступы</div>
+
+      <details class="rec-details" id="settingsUsersDetails">
+        <summary>
+          <span>👥 Люди / Сотрудники (<span id="usersCount">0</span>)</span>
+          <span style="color:var(--muted); font-size:12px;">открыть ▾</span>
+        </summary>
+        <div class="rec-details-body">
+          <div style="font-size:13px; font-weight:800; margin-bottom:8px;">+ Добавить сотрудника</div>
+          <input id="uName" placeholder="Имя, например: Георгий" />
+          <input id="uTg" placeholder="Telegram @username (или пусто для общего планшета)" />
+          <div class="row2">
+            <input id="uPin" type="tel" inputmode="numeric" maxlength="4" placeholder="Пароль (4 цифры)" />
+            <input id="uCode" maxlength="3" placeholder="Код на стикер (напр. ГЕ)" />
+          </div>
+          <select id="uRole">
+            <option value="cook">👨‍🍳 Повар (только 25×15)</option>
+            <option value="admin">🛠 Админ (полный доступ)</option>
+          </select>
+          <button class="btn-sec" id="addUserBtn" style="margin-bottom:12px;">Добавить сотрудника</button>
+
+          <div style="font-size:13px; font-weight:800; margin-bottom:6px;">Список сотрудников</div>
+          <div id="usersList"></div>
+        </div>
+      </details>
+
+      <details class="rec-details" id="adminFoldersDetails">
+        <summary>
+          <span>🔒 Закрытые админ-папки (<span id="adminFoldersCount">2</span>)</span>
+          <span style="color:var(--muted); font-size:12px;">настроить ▾</span>
+        </summary>
+        <div class="rec-details-body">
+          <p style="margin:0 0 10px; font-size:12px; color:var(--muted); line-height:1.4;">
+            Этикетки в закрытых папках видят и печатают только админы (повара не видят их ни в списке, ни в поиске, ни голосом). Нажмите на папку, чтобы закрыть или открыть её.
+          </p>
+          <div class="inline-add-row">
+            <input id="newAdminFolderInput" placeholder="Новая закрытая папка (напр. 50×30 Склад)" />
+            <button id="addAdminFolderBtn" type="button">+ Создать</button>
+          </div>
+          <div class="admin-folder-pills" id="adminFoldersList"></div>
+        </div>
+      </details>
+
+      <div class="settings-sec-title">Автоматизация и бот</div>
+
+      <details class="rec-details" id="rotDetails">
+        <summary>
+          <span>🔄 Вечерняя ротация (24ч) <span id="rotHeaderTag" style="color:var(--muted); font-size:12px;"></span></span>
+          <span style="color:var(--muted); font-size:12px;">настроить ▾</span>
+        </summary>
+        <div class="rec-details-body">
+          <label class="check-row rot-check">
+            <input id="rotEnabled" type="checkbox" />
+            <span>⏰ Включить автоматический опрос по расписанию</span>
+          </label>
+
+          <label class="field-lbl">Куда отправлять опрос</label>
+          <div class="rot-seg" id="rotTargetSeg">
+            <button type="button" data-val="test" class="active">🧪 Тест (тест-группа)</button>
+            <button type="button" data-val="kitchen">👨‍🍳 Кухня (повара)</button>
+          </div>
+
+          <label class="field-lbl">Как печатать после ответа</label>
+          <div class="rot-seg" id="rotPrintModeSeg">
+            <button type="button" data-val="auto" class="active">⚡ Авто из Telegram</button>
+            <button type="button" data-val="miniapp">📱 Пакет в Mini App</button>
+          </div>
+
+          <label class="field-lbl">Время запуска (Батуми UTC+4, шаг 5 мин)</label>
+          <div class="rot-time-row">
+            <select id="rotHour"></select>
+            <select id="rotMin"></select>
+          </div>
+
+          <div class="row2">
+            <div>
+              <label class="field-lbl" for="rotRemind">Напоминание</label>
+              <select id="rotRemind">
+                <option value="0">Выкл</option>
+                <option value="15">Через 15 мин</option>
+                <option value="30" selected>Через 30 мин</option>
+                <option value="60">Через 60 мин</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-lbl" for="rotMaxOldDays">Алерт старой ●</label>
+              <select id="rotMaxOldDays">
+                <option value="2">С 2-го дня</option>
+                <option value="3" selected>С 3-го дня</option>
+                <option value="4">С 4-го дня</option>
+                <option value="5">С 5-го дня</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row2">
+            <div>
+              <label class="field-lbl" for="rotTestGroupId">ID тест-группы</label>
+              <input id="rotTestGroupId" placeholder="-100..." />
+            </div>
+            <div>
+              <label class="field-lbl" for="rotKitchenGroupId">ID группы кухни</label>
+              <input id="rotKitchenGroupId" placeholder="-100..." />
+            </div>
+          </div>
+
+          <button class="btn-save" id="rotSaveCfgBtn" type="button" style="margin-bottom:8px;">💾 Сохранить настройки</button>
+
+          <div class="rot-actions-grid">
+            <button class="btn-sec" id="rotStartNowBtn" type="button" style="background:var(--purple);">🚀 Опрос сейчас</button>
+            <button class="btn-sec" id="rotSyncTplBtn" type="button">🖼 Шаблоны авто</button>
+          </div>
+
+          <div id="rotItemsHeader" style="font-size:13px; font-weight:800; margin:10px 0 6px;">Позиции в ротации (0)</div>
+          <div id="rotItemsList" style="color:var(--muted); font-size:13px;">Загрузка...</div>
+        </div>
+      </details>
+
+      <details class="rec-details" id="recRulesDetails">
+        <summary>
+          <span>📚 Память правил маркировки (<span id="recRulesCount">0</span>)</span>
+          <span style="color:var(--muted); font-size:12px;">открыть ▾</span>
+        </summary>
+        <div class="rec-details-body">
+          <div class="search-wrap" style="margin-bottom:8px;">
+            <input id="recRulesSearch" type="search" placeholder="🔍 Поиск по правилам..." autocomplete="off" />
+            <button id="recRulesSearchClear" class="search-clear hidden" type="button" aria-label="Очистить">✕</button>
+          </div>
+          <div id="recRulesList" style="color:var(--muted); font-size:13px;">Нажмите, чтобы загрузить правила...</div>
+        </div>
+      </details>
+
+      <details class="rec-details" id="recToolsDetails">
+        <summary>
+          <span>🤖 Бот, webhook и ручная загрузка</span>
+          <span style="color:var(--muted); font-size:12px;">открыть ▾</span>
+        </summary>
+        <div class="rec-details-body">
+          <div style="margin-bottom:12px;">
+            <div style="font-size:13px; font-weight:800; margin-bottom:6px;">➕ Вставить список заготовок или приёмки на выбранную дату</div>
+            <textarea id="recManualText" rows="4" placeholder="Заготовка на огурец ✅&#10;Яйца вареные +&#10;Соус терияки"></textarea>
+            <button class="btn-sec" id="recManualImportBtn" type="button">Загрузить в сверку</button>
+          </div>
+
+          <div style="padding-top:10px; border-top:1px solid var(--border);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+              <span style="font-size:13px; font-weight:800;">🤖 Подключение Telegram-бота</span>
+              <button class="cat-btn" id="recCheckWebhookBtn" type="button">Проверить webhook</button>
+            </div>
+            <div id="recBotStatusBox" style="font-size:12px; color:var(--muted); line-height:1.45;">
+              Нажмите «Проверить webhook», чтобы увидеть статус привязки бота и рабочей группы.
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <div class="settings-sec-title">Принтер и расходники</div>
+
+      <button class="settings-row-btn" type="button" onclick="openRollsModal()">
+        <div class="settings-row-left">
+          <div class="settings-row-ico">🧻</div>
+          <div>
+            <div class="settings-row-title">Учёт рулонов 25×15</div>
+            <div class="settings-row-sub" id="settingsRollsSub">Норма 800 шт • проверка недомота и история</div>
+          </div>
+        </div>
+        <span class="settings-row-chev">›</span>
+      </button>
+
+      <button class="settings-row-btn" type="button" onclick="openStatusModal()">
+        <div class="settings-row-left">
+          <div class="settings-row-ico">📡</div>
+          <div>
+            <div class="settings-row-title">Принтер Y50 и диагностика</div>
+            <div class="settings-row-sub" id="settingsPrinterSub">ESP32, Bluetooth, заряд и очередь печати</div>
+          </div>
+        </div>
+        <span class="settings-row-chev">›</span>
+      </button>
+
+      <div class="settings-sec-title">База (импорт и экспорт)</div>
+
+      <details class="rec-details" id="settingsBulkDetails">
+        <summary>
+          <span>📥 Массовый импорт и экспорт базы</span>
+          <span style="color:var(--muted); font-size:12px;">открыть ▾</span>
+        </summary>
+        <div class="rec-details-body">
+          <p id="bulkFormatHint" style="margin:0 0 10px; font-size:12px; color:var(--muted)">
+            Формат строки:<br>
+            <code>Название RU; Название KA; Часы; Температура; Категория</code>
+          </p>
+          <textarea id="bulkInput" rows="5" placeholder="Цезарь соус; ცეზარის სოუსი; 120; +2…+5°C; Соусы"></textarea>
+          <label class="check-row text-check">
+            <input id="bulkTextOnly" type="checkbox" />
+            <span>🏷 Инвентарь / только текст (без дат: RU; KA; Папка)</span>
+          </label>
+          <label class="check-row admin-check">
+            <input id="bulkAdminOnly" type="checkbox" />
+            <span>🔒 Поместить импортируемые этикетки только для админов</span>
+          </label>
+          <div class="row2">
+            <button class="btn-sec" id="bulkImportBtn">Импортировать</button>
+            <button class="cat-btn" id="exportDbJsonBtn" type="button" style="border-radius:12px; text-align:center;">📤 Экспорт JSON</button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="bottom-nav hidden" id="bottomNav">
+      <button class="nav-btn active" id="navPrint" onclick="switchTab('print')"><span class="ico">🖨</span>Печать</button>
+      <button class="nav-btn" id="navReconcile" onclick="switchTab('reconcile')">
+        <span class="ico">📋</span>Сверка
+        <span class="nav-badge hidden" id="navRecBadge">0</span>
+      </button>
+      <button class="nav-btn" id="navDb" onclick="switchTab('db')">
+        <span class="ico">📦</span>База
+        <span class="nav-badge hidden" id="navDbBadge">0</span>
+      </button>
+      <button class="nav-btn" id="navLogs" onclick="switchTab('logs')"><span class="ico">📜</span>Журнал</button>
+      <button class="nav-btn" id="navSettings" onclick="switchTab('settings')"><span class="ico">⚙️</span>Настройки</button>
     </div>
   </div>
+  
 
 
 
